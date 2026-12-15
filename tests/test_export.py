@@ -329,3 +329,39 @@ class TestReplaceVoidColumnsWithTypedNulls:
         export.replace_void_columns_with_typed_nulls(df)
 
         mock_functions.col.assert_called_once_with("`odd``name`")
+
+
+class TestResolveServiceAccountKey:
+    def test_reads_key_file_from_secret_scope(self, monkeypatch):
+        mock_dbutils = MagicMock()
+        mock_dbutils.secrets.get.return_value = (
+            '{"private_key_id": "scope-key-id", "private_key": "scope-private-key"}'
+        )
+        monkeypatch.setattr(builtins, "dbutils", mock_dbutils)
+        args = argparse.Namespace(
+            service_account_key_secret_scope="mixpanel-whc-1-2",
+            service_account_key_secret_name="gcs-service-account-key",
+            service_account_key_id="",
+            service_account_key="",
+        )
+
+        assert export.resolve_service_account_key(args) == ("scope-key-id", "scope-private-key")
+        mock_dbutils.secrets.get.assert_called_once_with(
+            scope="mixpanel-whc-1-2", key="gcs-service-account-key"
+        )
+
+    def test_uses_key_arguments_without_secret_scope(self, monkeypatch):
+        mock_dbutils = MagicMock()
+        monkeypatch.setattr(builtins, "dbutils", mock_dbutils)
+        args = argparse.Namespace(
+            service_account_key_secret_scope="",
+            service_account_key_secret_name="",
+            service_account_key_id="argument-key-id",
+            service_account_key="argument-private-key",
+        )
+
+        assert export.resolve_service_account_key(args) == (
+            "argument-key-id",
+            "argument-private-key",
+        )
+        mock_dbutils.secrets.get.assert_not_called()

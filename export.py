@@ -235,6 +235,22 @@ def replace_void_columns_with_typed_nulls(df: DataFrame) -> DataFrame:
     return df.select(*projected_columns)
 
 
+def resolve_service_account_key(args: argparse.Namespace) -> tuple[str, str]:
+    """
+    Returns the GCS service account (private key id, private key). The caller passes either a
+    Databricks secret scope holding the service account's JSON key file, or the key itself.
+    """
+    if args.service_account_key_secret_scope:
+        key_file = json.loads(
+            dbutils.secrets.get(
+                scope=args.service_account_key_secret_scope,
+                key=args.service_account_key_secret_name,
+            )
+        )
+        return key_file["private_key_id"], key_file["private_key"]
+    return args.service_account_key_id, args.service_account_key
+
+
 def export_to_gcs_with_query(
     spark: SparkSession, query: str, query_params: dict, args: argparse.Namespace
 ) -> None:
@@ -242,8 +258,9 @@ def export_to_gcs_with_query(
     spark.conf.set("google.cloud.auth.service.account.enable", "true")
     spark.conf.set("fs.gs.project.id", args.gcp_project)
     spark.conf.set("fs.gs.auth.service.account.email", args.service_account_email)
-    spark.conf.set("fs.gs.auth.service.account.private.key", args.service_account_key)
-    spark.conf.set("fs.gs.auth.service.account.private.key.id", args.service_account_key_id)
+    private_key_id, private_key = resolve_service_account_key(args)
+    spark.conf.set("fs.gs.auth.service.account.private.key", private_key)
+    spark.conf.set("fs.gs.auth.service.account.private.key.id", private_key_id)
 
     df = replace_void_columns_with_typed_nulls(spark.sql(query, args=query_params))
     # Split the computed_hash_ignore_columns string into a list of column names
@@ -293,6 +310,16 @@ if __name__ == "__main__":
     )
     parser.add_argument("--service_account_key_id", help="key with which to authorize the gcs")
     parser.add_argument("--service_account_key", help="key with which to authorize the gcs")
+    parser.add_argument(
+        "--service_account_key_secret_scope",
+        default="",
+        help="Databricks secret scope holding the service account's JSON key file; replaces --service_account_key_id and --service_account_key",
+    )
+    parser.add_argument(
+        "--service_account_key_secret_name",
+        default="",
+        help="name of the secret in --service_account_key_secret_scope",
+    )
     parser.add_argument(
         "--computed_hash_column", help="column to emit for computed hash", default=""
     )
