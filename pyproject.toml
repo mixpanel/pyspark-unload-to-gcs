@@ -28,5 +28,5 @@ testpaths = ["tests"]
 pythonpath = ["."]
 
 [tool.ty.rules]
-unresolved-import = "ignore"  # pyspark not installed locally
+import-not-found = "ignore"  # pyspark not installed locally
 unresolved-reference = "ignore"  # spark/dbutils injected by Databricks
